@@ -55,10 +55,10 @@
                           :rss/link "https://show.example/ep/3"
                           :rss/description (str "<a href=\"/more\">more</a> "
                                                 "<a href=\"nytimes.com/x\">news</a>"))]
-        (is (= '([:a {:href "https://show.example/more"} "more"] " "
-                 [:a {:href "https://nytimes.com/x"} "news"])
+        (is (= '([:p {} [:a {:href "https://show.example/more"} "more"] " "
+                  [:a {:href "https://nytimes.com/x"} "news"]])
                (:notes (episode/view show linked))))
-        (is (= '([:a {} "more"] " " [:a {:href "https://nytimes.com/x"} "news"])
+        (is (= '([:p {} [:a {} "more"] " " [:a {:href "https://nytimes.com/x"} "news"]])
                (:notes (episode/view show linked
                                      {:notes-url-fn #(when (re-find #"^nytimes" %2)
                                                        (str "https://" %2))})))
@@ -70,8 +70,8 @@
                                                "<p>Not 12:75, nor <a href=\"https://x.example/\">5:00</a>.</p>"))
             link  (fn [seconds text] [:a {:href (str "#t=" seconds)} text])
             notes #(:notes (episode/view show timed {:timestamp-fn %}))]
-        (is (= '("At " [:a {:href "#t=754"} "12:34"] " we start, (" [:a {:href "#t=3723"} "1:02:03"]
-                 ") is late, and 10:30:00 is past the end. "
+        (is (= '([:p {} "At " [:a {:href "#t=754"} "12:34"] " we start, (" [:a {:href "#t=3723"} "1:02:03"]
+                  ") is late, and 10:30:00 is past the end."]
                  [:p {} "Not 12:75, nor " [:a {:href "https://x.example/"} "5:00"] "."])
                (notes link))
             "after the notes are made safe, outside links, and within the episode")
@@ -108,6 +108,10 @@
                (:notes v))
             "a list, a rule, and a bare address as a link of the app's, with no time of the episode in it")
         (is (= "Topics:\n\n1. News at 12:34\n2. Mail\n\nMore at https://x.example/?t=1:00." (:text v)))))
+    (testing "show notes in HTML, whose text outside any block is a paragraph"
+      (let [bare (assoc item :rss/description "A talk with <b>Ann</b>.<hr><p>Hosted by Bo.</p>")]
+        (is (= '([:p {} "A talk with " [:b {} "Ann"] "."] [:hr {}] [:p {} "Hosted by Bo."])
+               (:notes (episode/view show bare))))))
     (testing "the enclosure and the transcript, as the options select them"
       (is (= "https://example.com/file-03.mp3" (:url (:enclosure v))))
       (is (= "https://example.com/file-low-03.opus"

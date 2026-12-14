@@ -53,7 +53,7 @@
     (testing "the description as Hiccup and as text"
       (is (= '([:p {} "This is a fake show that exists only as an example of the \"podcast\" namespace tag usage."]) (:notes v)))
       (is (str/starts-with? (:text v) "This is a fake show"))
-      (is (= '([:a {:href "https://show.example/about"} "about"])
+      (is (= '([:p {} [:a {:href "https://show.example/about"} "about"]])
              (:notes (show/view (assoc feed
                                        :rss/link "https://show.example/"
                                        :rss/description "<a href=\"/about\">about</a>"))))
@@ -62,7 +62,7 @@
              (:notes (show/view (assoc feed :rss/description "<h1>Hosts</h1><h2>Guests</h2>")
                                 {:heading-level 3})))
           "with its headings under those of the page")
-      (is (= '([:a {:href "https://x.example/" :target "_blank"} "x"])
+      (is (= '([:p {} [:a {:href "https://x.example/" :target "_blank"} "x"]])
              (:notes (show/view (assoc feed :rss/description "<a href=\"https://x.example/\">x</a>")
                                 {:link-fn (fn [[tag attrs & children]]
                                             (into [tag (assoc attrs :target "_blank")] children))})))

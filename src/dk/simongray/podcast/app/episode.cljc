@@ -75,7 +75,8 @@
                      (some-> (resolve/description item)
                              (html/hiccup
                               (cond-> {:url-fn        #(notes-url-fn page %)
-                                       :heading-level heading-level}
+                                       :heading-level heading-level
+                                       :bare-text-fn  html/paragraphs}
                                 link-fn (assoc :element-fn          #(if (= :a (first %)) (link-fn %) %)
                                                :trusted-element-fn? true)))))
          text      (when (and notes (or (wanted? :text) (wanted? :chapters)))
