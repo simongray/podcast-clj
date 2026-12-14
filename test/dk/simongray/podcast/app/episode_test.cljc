@@ -92,6 +92,22 @@
                (:notes v))
             "kept as the function gives them, but not the times, which are the app's own")
         (is (= "x at 12:34" (:text v)))))
+    (testing "show notes in plain text, read by their lines"
+      (let [plain (assoc item
+                         :itunes/duration 4000
+                         :rss/description (str "Topics:\n1. News at 12:34\n2. Mail\n-----\n"
+                                               "More at https://x.example/?t=1:00."))
+            link  (fn [[tag attrs & children]] (into [tag (assoc attrs :target "_blank")] children))
+            v     (episode/view show plain {:link-fn      link
+                                            :timestamp-fn (fn [seconds text] [:a {:href (str "#t=" seconds)} text])})]
+        (is (= '([:p {} "Topics:"]
+                 [:ol {} [:li {} "News at " [:a {:href "#t=754"} "12:34"]] [:li {} "Mail"]]
+                 [:hr {}]
+                 [:p {} "More at "
+                  [:a {:href "https://x.example/?t=1:00" :target "_blank"} "https://x.example/?t=1:00"] "."])
+               (:notes v))
+            "a list, a rule, and a bare address as a link of the app's, with no time of the episode in it")
+        (is (= "Topics:\n\n1. News at 12:34\n2. Mail\n\nMore at https://x.example/?t=1:00." (:text v)))))
     (testing "the enclosure and the transcript, as the options select them"
       (is (= "https://example.com/file-03.mp3" (:url (:enclosure v))))
       (is (= "https://example.com/file-low-03.opus"

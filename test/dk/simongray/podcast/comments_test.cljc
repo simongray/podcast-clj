@@ -247,9 +247,11 @@
                (is (= {:title   "What is the Fediverse?"
                        :url     "https://framatube.org/w/9dRFC6Ya11NCVeYKn8ZhiD"
                        :author  "https://framatube.org/accounts/framasoft"
-                       :content "<p>What is the Fediverse?<br>A short film about it, with [LILA](https://libreart.info/) &amp; friends.</p>"}
+                       :content (str "<p>What is the Fediverse?<br>A short film about it, with [LILA]("
+                                     "<a href=\"https://libreart.info/\" rel=\"nofollow ugc\">https://libreart.info/</a>"
+                                     ") &amp; friends.</p>")}
                       (select-keys video [:title :url :author :content]))
-                   "Markdown keeps its line breaks, and the person of the account and its channel is the author"))
+                   "Markdown keeps its line breaks and gets its addresses as links, and the person of the account and its channel is the author"))
              (is (= "the subtitles" (get-in thread [:comments "https://mastodon.world/users/aelmahmoudy/statuses/110585879252762665" :summary])))
              (is (= {:deleted? true} (select-keys (get-in thread [:comments "https://gone.example/objects/1"]) [:deleted? :error]))
                  "a comment that is gone is deleted, and nothing below it keeps it in the tree")

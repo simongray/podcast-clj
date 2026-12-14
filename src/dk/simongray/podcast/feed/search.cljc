@@ -9,9 +9,11 @@
             [dk.simongray.podcast.feed.resolve :as resolve]
             [dk.simongray.podcast.format.transcript :as transcript]))
 
+;; search needs the words of the notes alone, so they're read as they're
+;; written, which takes less time than reading their lists and links
 (defn- notes
   [x]
-  (some-> (resolve/description x) html/text))
+  (some-> (resolve/description x) (html/text html/verbatim)))
 
 (defn- names
   [feed item]

@@ -110,7 +110,7 @@
   [v]
   (let [queries (mapv search.queries/parse (if (set? v) v [v]))]
     (fn [_ item]
-      (let [notes (some-> (resolve/description item) html/text)
+      (let [notes (some-> (resolve/description item) (html/text html/verbatim))
             text  (str (resolve/title item) "\n" notes)]
         (boolean (some #(search.queries/matches? text %) queries))))))
 
