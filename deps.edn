@@ -24,11 +24,15 @@
          dk.simongray/wary-fetch     {:mvn/version "0.16.1"}
          dk.simongray/qname-hiccup   {:mvn/version "0.6.1"}
          ;; a commit of html-pieces' master until its next release, which
-         ;; this library needs before its own, since a pom can't name a commit
+         ;; this library needs before its own, since a pom can't name a
+         ;; commit. websub-clj leaves out the release that it asks for: a
+         ;; release and a commit can't be compared below the top level, e.g.
+         ;; in a project that depends on this one.
          dk.simongray/html-pieces    {:git/url "https://github.com/simongray/html-pieces"
                                       :git/sha "da5666191242149d2e5d6f10e73bdd399d85b6f0"}
          dk.simongray/drop-in-search {:mvn/version "0.4.2"}
-         dk.simongray/websub-clj     {:mvn/version "0.7.1"}
+         dk.simongray/websub-clj     {:mvn/version "0.7.1"
+                                      :exclusions  [dk.simongray/html-pieces]}
          dk.simongray/mind-meld      {:mvn/version "0.6.0"}
          dk.simongray/like-minded    {:mvn/version "0.9.2"}
          dk.simongray/whatwg-mime    {:mvn/version "0.2.2"}
