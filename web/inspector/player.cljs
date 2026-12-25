@@ -314,12 +314,11 @@
   (some-> (audio-element) .-paused not))
 
 (defn- sync-when-due!
-  "Sync when it's due, unless an episode plays, since its position changes
-  every few seconds then."
+  "Sync when it's due, which is minutes after the last sync while an
+  episode plays, since its position changes every few seconds then."
   []
   (when (and (not (:syncing? @app))
-             (not (playing?))
-             (<= (inst-ms (library/next-sync (:library @app)))
+             (<= (inst-ms (library/next-sync (:library @app) {:playing? (playing?)}))
                  (js/Date.now)))
     (sync!)))
 

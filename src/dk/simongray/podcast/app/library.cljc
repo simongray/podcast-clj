@@ -32,6 +32,7 @@
        :languages      [\"da\" \"en\"]    ; of the listener, for transcripts
        :search?        true           ; whether to keep the search index
        :cadence        {…}            ; as app.feeds takes it
+       :sync-cadence   {…}            ; over default-sync-cadence
        :concurrency    8              ; how many feeds are fetched at once
        :max-pages      5              ; of a paged feed, at its first fetch
        :max-items      500            ; the most items of a feed, all by default
@@ -1911,19 +1912,44 @@
   [library]
   (not= (:clock (:sync library)) (:clock (:profile library))))
 
+;; A sync writes this device's whole document, which has about 250 bytes
+;; for each episode with a position, e.g. 90 kB for 300 of them (measured
+;; on 2026-12-25). A player with a server of its own sends only the
+;; position, so it can do that far more often: Audiobookshelf's Android
+;; app every 15 seconds, or every 60 on a metered connection. Here the
+;; wait is minutes, which is at most how far behind another device takes
+;; an episode up when this one stops mid-play.
+;; https://github.com/advplyr/audiobookshelf-app/blob/master/android/app/src/main/java/com/audiobookshelf/app/media/MediaProgressSyncer.kt
+(def default-sync-cadence
+  "How many seconds to wait before syncing again: the waits of
+  like-minded's default-cadence, and :playing, the wait after a change
+  while an episode plays, whose position changes every few seconds."
+  (assoc like-minded/default-cadence :playing 300))
+
 (defn next-sync
   "When `library` should sync again, with `opts`: right away before the
-  first sync, and sooner when the profile changed since the last one."
+  first sync, and sooner when the profile changed since the last one.
+
+  While an episode plays, say so with :playing? in the `opts`. A change
+  then waits the :playing of the cadence in place of its :after-change,
+  so that the reports of the position don't each bring a sync. The waits
+  are those of default-sync-cadence, under the :sync-cadence of the config
+  or of the `opts`."
   ([library]
    (next-sync library {}))
-  ([library opts]
+  ([library {:keys [playing?] :as opts}]
    {:pre [(map? opts)]}
    (let [{:keys [at failures]} (:sync library)
          last-step (when at
                      {:at       at
                       :changed? (unsynced? library)
-                      :failures failures})]
-     (like-minded/next-sync last-step (impl/time-of library opts)))))
+                      :failures failures})
+         cadence   (clojure.core/merge default-sync-cadence
+                                       (:sync-cadence (impl/options library opts)))]
+     (like-minded/next-sync last-step
+                            (impl/time-of library opts)
+                            (cond-> cadence
+                              playing? (assoc :after-change (:playing cadence)))))))
 
 (defn document
   "This device's sync document in `library`, with the :app and :at of

@@ -1773,11 +1773,12 @@ of like-minded has the URLs and paths of some of them. With
 your app in the documents, and `:opml?` also writes the subscriptions as
 OPML for other apps.
 
-Sync when the app starts, when it goes to the background, and after a
-series of changes. After any change, the position of a playing episode
-included, `library/next-sync` asks for a sync within seconds, so while an
-episode plays, sync when it pauses instead. A button in the settings
-screen can test a store with `store/check!`.
+Sync when the app starts, when it goes to the background, and when
+`library/next-sync` says, which is seconds after a change. The position
+of a playing episode changes all the time, so pass `:playing? true` while
+one plays, and a change waits minutes instead. For waits of your own, set
+`:sync-cadence` in the config, over `library/default-sync-cadence`. A
+button in the settings screen can test a store with `store/check!`.
 
 A sync also moves each played episode that nothing changed for a year to
 the archive of its show, so that the documents stop growing with every

@@ -1573,6 +1573,24 @@
                                                   (fn [{lib :library}]
                                                     (is (= 0 (:failures (:sync lib))) "until one works"))))))))))
 
+(deftest when-to-sync-again
+  (let [synced  (assoc library :sync {:at (at 0) :clock (:clock (:profile library)) :failures 0})
+        changed (library/unsubscribe synced guid {:at (at 1)})
+        opts    {:at (at 2)}
+        playing (assoc opts :playing? true)]
+    (is (= (at 900) (library/next-sync synced opts)) "idle: nothing changed since")
+    (is (= (at 10) (library/next-sync changed opts)) "soon after a change")
+    (testing "while an episode plays, a change waits longer"
+      (is (= (at 300) (library/next-sync changed playing)))
+      (is (= (at 900) (library/next-sync synced playing)) "and nothing new waits as ever")
+      (is (= (at 30) (library/next-sync (assoc-in changed [:sync :failures] 1) playing))
+          "but a sync that failed is tried again as soon as ever"))
+    (testing "by the waits of the config, or of the call in their place"
+      (let [patient (assoc-in changed [:config :sync-cadence] {:after-change 60 :playing 600})]
+        (is (= (at 60) (library/next-sync patient opts)))
+        (is (= (at 600) (library/next-sync patient playing)))
+        (is (= (at 120) (library/next-sync patient (assoc playing :sync-cadence {:playing 120}))))))))
+
 (deftest a-show-left-on-another-device
   (let [backend (library/backend (store/memory (atom {})) {:app "test"})
         laptop  (-> (library/make "laptop" {:name "Laptop" :at now})
