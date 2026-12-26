@@ -1923,7 +1923,7 @@
 (def default-sync-cadence
   "How many seconds to wait before syncing again: the waits of
   like-minded's default-cadence, and :playing, the wait after a change
-  while an episode plays, whose position changes every few seconds."
+  while an episode plays."
   (assoc like-minded/default-cadence :playing 300))
 
 (defn next-sync
