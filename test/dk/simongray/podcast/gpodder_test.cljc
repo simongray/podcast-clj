@@ -178,7 +178,34 @@
     (is (= [feed-a] (map :url (vals (:subscriptions @state)))) "and not subscribed to")
     (is (= 400 (first (ask send :post "/api/2/subscriptions/simon/phone.json"
                            {"add" (mapv #(str "https://a.example/" % ".xml") (range 1001))})))
-        "more than a push can add")))
+        "more than a push can add")
+    (doseq [body [{"add" 5} {"add" "https://b.example/rss"} {"add" [5]} {"remove" 5} [feed-a]]]
+      (is (= 400 (first (ask send :post "/api/2/subscriptions/simon/phone.json" body)))
+          "a body of another shape"))))
+
+#?(:clj
+   (deftest a-body-that-arrives-slowly
+     (let [state   (atom (profile/make "server"))
+           handler (server/handler {:state           state
+                                    :authorized-pred (constantly true)
+                                    :now-fn          (constantly t1)})
+           request (fn [method path body]
+                     {:request-method method
+                      :uri            path
+                      :body           body
+                      :headers        {"authorization" "Basic c2ltb246YXBwIHBhc3M="}})
+           out     (java.io.PipedOutputStream.)
+           in      (java.io.PipedInputStream. out)
+           slow    (future (handler (request :post "/api/2/subscriptions/simon/phone.json" in)))
+           other   (future (handler (request :get "/api/2/devices/simon.json" nil)))]
+       (.write out (.getBytes "{\"add\": [" "UTF-8"))
+       (.flush out)
+       (is (= 200 (:status (deref other 5000 {:status :held})))
+           "another call is answered while the body is still on its way")
+       (.write out (.getBytes (str "\"" feed-a "\"]}") "UTF-8"))
+       (.close out)
+       (is (= 200 (:status (deref slow 5000 {:status :held}))))
+       (is (= [feed-a] (map :url (vals (:subscriptions @state))))))))
 
 (deftest the-sessions-of-the-server
   (let [clock      (atom t1)

@@ -130,7 +130,8 @@
     :as   ctx}]
   (let [{:strs [add remove]} (when (map? json) json)
         urls?   #(or (nil? %) (and (sequential? %) (every? string? %)))
-        allowed (filterv allow-pred add)]
+        allowed (when (urls? add)
+                  (filterv allow-pred add))]
     (cond
       (not (and (map? json) (urls? add) (urls? remove)))
       {:status 400

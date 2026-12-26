@@ -17,7 +17,8 @@
             [dk.simongray.podcast.util.time :as time]
             [dk.simongray.wary-fetch.async :as async]
             [dk.simongray.wary-fetch.url :as url])
-  #?(:clj (:import [java.util.concurrent.locks ReentrantLock])))
+  #?(:clj (:import [java.io InputStream]
+                   [java.util.concurrent.locks ReentrantLock])))
 
 (defn public-url?
   "Whether `s` is an http or https URL whose host is on the public internet
@@ -128,9 +129,17 @@
                                  (.unlock lock)))))
                    :cljs (fn [f] (f)))]
     (fn [request]
-      (one #(let [response (impl/respond env request)]
-              (tell!)
-              response)))))
+      ;; a body that arrives slowly is read before the call takes its
+      ;; turn, so that it holds up no other call
+      (let [request #?(:clj  (let [{:keys [body]} request]
+                               (if (instance? InputStream body)
+                                 (assoc request :body (.readNBytes ^InputStream body
+                                                                   (int (inc (:max-bytes env)))))
+                                 request))
+                       :cljs request)]
+        (one #(let [response (impl/respond env request)]
+                (tell!)
+                response))))))
 
 (comment
   (#'impl/route "/api/2/subscriptions/ann/phone.json")
