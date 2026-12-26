@@ -1917,8 +1917,8 @@
 ;; on 2026-12-25). A player with a server of its own sends only the
 ;; position, so it can do that far more often: Audiobookshelf's Android
 ;; app every 15 seconds, or every 60 on a metered connection. Here the
-;; wait is minutes, which is at most how far behind another device takes
-;; an episode up when this one stops mid-play.
+;; wait is minutes. That's also the most that another device can be behind
+;; when it takes over an episode that this one stopped playing.
 ;; https://github.com/advplyr/audiobookshelf-app/blob/master/android/app/src/main/java/com/audiobookshelf/app/media/MediaProgressSyncer.kt
 (def default-sync-cadence
   "How many seconds to wait before syncing again: the waits of
@@ -1930,11 +1930,11 @@
   "When `library` should sync again, with `opts`: right away before the
   first sync, and sooner when the profile changed since the last one.
 
-  While an episode plays, say so with :playing? in the `opts`. A change
-  then waits the :playing of the cadence in place of its :after-change,
-  so that the reports of the position don't each bring a sync. The waits
-  are those of default-sync-cadence, under the :sync-cadence of the config
-  or of the `opts`."
+  Pass :playing? in the `opts` while an episode is playing. A change then
+  waits for the :playing interval of the cadence instead of :after-change,
+  so that not every report of the position triggers a sync. The waits
+  default to default-sync-cadence, and the :sync-cadence of the config or
+  of the `opts` overrides them."
   ([library]
    (next-sync library {}))
   ([library {:keys [playing?] :as opts}]
@@ -1953,14 +1953,15 @@
 
 (defn pull!
   "Pull what the listener's other devices wrote into `library` through
-  `backends` and write nothing, with the `opts` of sync!, e.g. every few
-  seconds while the app is in front.
+  `backends`, without writing anything, with the `opts` of sync!. An app
+  can call it every few seconds while it's in the foreground.
 
-  It returns what sync! does. The :sync keeps its :at, and the profile
-  counts as changed since the last sync only if it did before the pull,
-  so next-sync answers as it did before. A pull that brings nothing
-  returns a library equal to `library`, which needs no save. One that
-  fails counts as a sync that failed, with its :at and :failures."
+  It returns what sync! returns. The time of the last sync stays the
+  same, and the profile counts as changed only if it had changed before
+  the pull, so next-sync returns the same time as before. If the pull
+  finds nothing new, the returned library equals `library` and doesn't
+  need saving. A pull that fails counts as a failed sync, and sets the
+  :at and :failures of the :sync."
   ([library backends]
    (pull! library backends {}))
   ([library backends opts]
@@ -1990,15 +1991,15 @@
                       :report  (:report step)}))))))
 
 (defn next-pull
-  "When `library` should pull again, with `opts`: the :pull of the cadence
-  after its last sync, or after its last pull.
+  "When `library` should pull again, with `opts`: the :pull interval of
+  the cadence after its last sync or pull, whichever was later.
 
-  The library doesn't keep when it last pulled, since a pull that brings
-  nothing changes nothing in it, so give that instant as :pulled in the
-  `opts`. The result is nil after a sync or a pull that failed, when
-  next-sync says when to try again. The waits are those of
-  default-sync-cadence, under the :sync-cadence of the config or of the
-  `opts`."
+  The time of the last pull isn't saved in the library, since a pull that
+  finds nothing new leaves the library as it was. Pass that time as
+  :pulled in the `opts`. The result is nil after a failed sync or pull,
+  since next-sync then gives the time to try again. The waits default to
+  default-sync-cadence, and the :sync-cadence of the config or of the
+  `opts` overrides them."
   ([library]
    (next-pull library {}))
   ([library {:keys [pulled] :as opts}]

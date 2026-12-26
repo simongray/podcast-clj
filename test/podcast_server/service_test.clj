@@ -8,13 +8,13 @@
             [clojure.test :refer [deftest is testing]]
             [dk.simongray.like-minded.store :as store]
             [dk.simongray.like-minded.store.webdav :as webdav]
+            [dk.simongray.podcast.app.device :as device]
             [dk.simongray.podcast.test-support :refer [with-server with-temp-dir]]
             [dk.simongray.podcast.util.client :as client]
             [dk.simongray.wary-fetch :as http]
             [dk.simongray.wary-fetch.secret :as secret]
             [dk.simongray.wary-fetch.url :as url]
             [io.pedestal.connector.test :refer [response-for]]
-            [podcast-server.device :as device]
             [podcast-server.service :as service]))
 
 (defn- connector

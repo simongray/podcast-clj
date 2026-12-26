@@ -6,6 +6,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [dk.simongray.podcast.app.device :as app-device]
             [dk.simongray.podcast.app.library :as library]
             [dk.simongray.podcast.feed.guid :as feed.guid]
             [dk.simongray.podcast.feed.rss :as rss]
@@ -31,7 +32,7 @@
 (defn- library-with-a-hub
   "A library of the server, subscribed to a show whose feed names a hub."
   []
-  (library/subscribe (device/make)
+  (library/subscribe (app-device/make)
                      feed-url
                      {:status 200 :url feed-url :feed show
                       :websub {:hubs ["https://hub.example.org/"] :topic feed-url}}))
@@ -100,7 +101,7 @@
   (with-temp-dir
     (fn [dir]
       (let [given  (settings dir {})
-            c      (service/connector given (service/sync-store given) (atom (device/make)))
+            c      (service/connector given (service/sync-store given) (atom (app-device/make)))
             funnel {"tailscale-funnel-request" "?1"}]
         (is (= 410 (:status (call c :post "/websub/unknown" funnel "")))
             "a server without a password lets a hub in, and answers 410 for a callback that it doesn't know")

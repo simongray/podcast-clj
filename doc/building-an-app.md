@@ -1847,6 +1847,13 @@ through a service that has no store yet, write one: like-minded's
 [reference](https://github.com/simongray/like-minded/blob/master/doc/reference.md#the-store-contract)
 gives the contract, a map of one to four functions.
 
+A server that fetches the feeds itself can name episodes for the gpodder
+API without help from the apps. `app.device` is such a server as one of
+the listener's devices: `device/step!` syncs its library and fetches the
+feeds that are due, and on the JVM `device/gpodder-handler` serves the
+API over the same sync folder. Call `step!` from a timer of your own, e.g.
+every minute.
+
 ### Sync through a folder in a browser
 
 In a browser that can pick a folder, give its handle to `folder/store`.

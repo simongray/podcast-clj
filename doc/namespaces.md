@@ -83,6 +83,7 @@ map and returns the response, and its `response` reads the answer. A
 | `app.show` | Everything a show page needs in one map, from `view`, and the shows of the podroll and the publisher from `fetch-linked-shows!`. |
 | `app.episode` | Everything an episode page needs in one map, from `view`, what the chapters file, transcript and media file say from `read-files!`, the value blocks that its time splits point at from `fetch-remote-values!`, and the metadata of the Media Session from `metadata`. |
 | `app.feeds` | The fetched feeds by guid, with their ETag, Last-Modified and next check. Use `due` for the feeds to fetch now, `refresh!` to fetch them, and `affected` for the feeds that a Podping names. A device that never shows the feeds can keep only what `slim` gives of each. |
+| `app.device` | A server as one of the listener's devices. `make` is its library, `step!` syncs it and fetches the feeds that are due, and `save!` and `restore!` keep it between runs. On the JVM, `gpodder-handler` serves the gpodder API over the sync folder and names episodes by the library's feeds. |
 
 ## Profile, criteria and downloads
 

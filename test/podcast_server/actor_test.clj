@@ -8,12 +8,12 @@
             [clojure.test :refer [deftest is testing]]
             [dk.simongray.httpsig :as httpsig]
             [dk.simongray.httpsig.cavage :as cavage]
+            [dk.simongray.podcast.app.device :as device]
             [dk.simongray.podcast.test-support :refer [with-temp-dir]]
             [dk.simongray.podcast.util.json :as json]
             [dk.simongray.wary-fetch.secret :as secret]
             [io.pedestal.connector.test :refer [response-for]]
             [podcast-server.actor :as actor]
-            [podcast-server.device :as device]
             [podcast-server.service :as service])
   (:import [com.sun.net.httpserver HttpExchange HttpHandler HttpServer]
            [java.net InetSocketAddress]))

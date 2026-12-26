@@ -599,13 +599,15 @@
     ;; library: a library saved to a store and read back
     {:id :library/save-failed :level :warning
      :doc "The library or its search index couldn't be written to the store
-           in full. The :reason says why, and the :cause is the store's own
-           type of the failure, if it gives one, e.g. that of an IndexedDB
-           store with no room left."}
+           in full, or the book of a server's gpodder API, with its :name.
+           The :reason says why, and the :cause is the store's own type of
+           the failure, if it gives one, e.g. that of an IndexedDB store
+           with no room left."}
     {:id :library/unreadable-document :level :warning
      :doc "A document of the saved library didn't read: library.edn, so none
-           of its parts were restored, or the document of a feed, which is
-           fetched again. The :name says which, and the :reason why."}
+           of its parts were restored, the document of a feed, which is
+           fetched again, or the book of a server's gpodder API, which
+           starts anew. The :name says which, and the :reason why."}
     {:id :library/not-loaded :level :warning
      :doc "The feeds that :feed-guids names are due, but the library holds
            them in their documents alone, and no :store was given to load

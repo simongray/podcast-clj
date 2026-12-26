@@ -181,7 +181,7 @@ validator. The defences are in wary-fetch and in the parsers:
   catches it as a malformed sync document. The server's sync loop
   catches anything a step throws and logs it, so one bad document
   doesn't stop the loop
-  ([device.clj:108](../../server/podcast_server/device.clj#L108)).
+  ([device.clj:93](../../server/podcast_server/device.clj#L93)).
 - **Media files.** The readers ask for byte ranges and read within a
   budget of 32 MB, so a box or a frame that claims a huge size can't make
   them read it.

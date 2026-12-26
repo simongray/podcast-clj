@@ -24,6 +24,7 @@
             [dk.simongray.like-minded.store.folder :as folder]
             [dk.simongray.like-minded.store.webdav.server :as webdav-server]
             [dk.simongray.podcast.analytics.op3 :as op3]
+            [dk.simongray.podcast.app.device :as app-device]
             [dk.simongray.podcast.directory.podcastindex :as podcastindex]
             [dk.simongray.podcast.feed.resolve :as resolve]
             [dk.simongray.podcast.util.client :as client]
@@ -475,7 +476,7 @@
   them."
   [library]
   (into #{}
-        (for [[_ {:keys [feed]}] (::device/known library)
+        (for [[_ {:keys [feed]}] (app-device/skeletons library)
               item               (:rss/items feed)
               {:keys [url]}      (resolve/enclosures item)
               :when              url]
@@ -497,9 +498,9 @@
          cache  (atom nil)
          known  (fn [library]
                   (let [[skeletons urls] @cache]
-                    (if (identical? skeletons (::device/known library))
+                    (if (identical? skeletons (app-device/skeletons library))
                       urls
-                      (second (reset! cache [(::device/known library)
+                      (second (reset! cache [(app-device/skeletons library)
                                              (media-urls library)])))))]
      (fn [request]
        (let [url (get (url/query-params (:query-string request)) "url")]
@@ -665,7 +666,7 @@
      (when-not @server
        (let [sync-store (sync-store settings)
              data-store (data-store settings)
-             lib        (atom (device/restore! (device/make) data-store))
+             lib        (atom (device/restore! (app-device/make) data-store))
              hubs       (hubs-of settings)
              running    (conn/start! (connector settings sync-store lib hubs))]
          (reset! server {:connector running
