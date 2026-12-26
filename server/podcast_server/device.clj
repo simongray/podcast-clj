@@ -112,10 +112,14 @@
   that `authorized-pred`, a function of a user name and a password, says
   yes to, and logs a book that didn't read or couldn't be saved."
   [sync-store data-store lib authorized-pred]
-  (device/gpodder-handler
-   sync-store
-   #(deref lib)
-   authorized-pred
-   {:data-store    data-store
-    :on-problem-fn #(log/warn :msg "The book of the gpodder API didn't read or save"
-                              :problem %)}))
+  (let [logged (fn [{:keys [error] :as result}]
+                 (when error
+                   (log/warn :msg "The book of the gpodder API didn't read or save"
+                             :problem error))
+                 result)]
+    (device/gpodder-handler
+     sync-store
+     #(deref lib)
+     authorized-pred
+     {:book       (:book (logged (device/read-book! data-store)))
+      :on-book-fn #(logged (device/save-book! data-store %))})))

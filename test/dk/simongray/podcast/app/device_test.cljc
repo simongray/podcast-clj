@@ -196,14 +196,14 @@
      (let [sync-store (store/memory)
            documents  (atom {})
            data       (store/memory documents)
-           problems   (atom [])
            made       #(device/gpodder-handler sync-store
                                                device/make
                                                (constantly true)
-                                               {:data-store    data
-                                                :id            "elsewhere-gpodder"
-                                                :on-problem-fn (partial swap! problems conj)})
+                                               {:book       (:book (device/read-book! data))
+                                                :on-book-fn (partial device/save-book! data)
+                                                :id         "elsewhere-gpodder"})
            devices    #(second (call % :get "/api/2/devices/simon.json"))]
+       (is (= {:book nil} (device/read-book! data)) "no book before the first call")
        (call (made) :post "/api/2/devices/simon/phone.json" {"caption" "My phone" "type" "mobile"})
        (is (contains? @documents device/book-name) "the book, in the data store")
        (is (= [{"id" "phone" "caption" "My phone" "type" "mobile" "subscriptions" 0}]
@@ -211,9 +211,30 @@
            "a device that registered before the restart")
        (is (some #{"elsewhere-gpodder.edn"} (map :name ((:list sync-store))))
            "under the id that the server gave the handler")
-       (is (= [] @problems))
        (swap! documents assoc-in [device/book-name :body] "{:index")
-       (is (= [] (devices (made))) "a book that can't be read is left out")
-       (is (= [[:library/unreadable-document device/book-name]]
-              (map (juxt :id :name) @problems))
-           "and reported"))))
+       (is (= [:library/unreadable-document device/book-name]
+              ((juxt :id :name) (:error (device/read-book! data))))
+           "a book that can't be read is an error")
+       (is (= [] (devices (made))) "and the handler starts without it")
+       (is (= [:library/save-failed device/book-name]
+              ((juxt :id :name)
+               (:error (device/save-book! (dissoc data :put) {}))))
+           "as is a store that can't keep the book"))))
+
+(deftest a-feed-that-doesnt-read-at-a-restart
+  (let [documents (atom {})
+        data      (store/memory documents)
+        show      (rss/parse (fixture "feeds/namespace-example.xml"))
+        library   (library/subscribe (device/make) "https://example.com/feed.xml" show)]
+    (run
+     #(device/save! library data)
+     #(do (swap! documents
+                 (fn [docs]
+                   (into {} (for [[name doc] docs]
+                              [name (if (= "library.edn" name) doc (assoc doc :body "{:feed"))]))))
+          (async/then (device/restore! (device/make) data)
+                      (fn [{restored :library :keys [report]}]
+                        (is (= [:library/unreadable-document] (problems report))
+                            "is in the report of the restore")
+                        (is (= {} (device/skeletons restored))
+                            "and has no skeleton until it's fetched again")))))))

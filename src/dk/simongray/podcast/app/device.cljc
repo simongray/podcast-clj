@@ -15,15 +15,16 @@
   a skeleton of each feed, the guid and the media of its items, which
   name the episodes for the gpodder API.
 
-  The gpodder API is a device too, with a sync document of its own. It
-  keeps a book in the store: when each change arrived, the apps' devices
-  and the URLs of their episodes. So after a restart, the apps get only
-  what changed."
-  (:require #?(:clj [clojure.edn :as edn])
+  The gpodder API is a device too, with a sync document of its own. Its
+  handler keeps a book: when each change arrived, the apps' devices and
+  the URLs of their episodes. Save the book with save-book! and give the
+  next handler what read-book! returns, so that after a restart the apps
+  get only what changed."
+  (:require #?(:clj [clojure.edn :as edn] :cljs [cljs.reader :as edn])
             #?(:clj [dk.simongray.mind-meld :as crdt])
             [dk.simongray.podcast.app.feeds :as feeds]
             [dk.simongray.podcast.app.library :as library]
-            #?(:clj [dk.simongray.podcast.diagnostics :as diagnostics])
+            [dk.simongray.podcast.diagnostics :as diagnostics]
             #?(:clj [dk.simongray.podcast.gpodder :as gpodder])
             #?(:clj [dk.simongray.podcast.gpodder.server :as gpodder-server])
             #?(:clj [dk.simongray.podcast.profile :as profile])
@@ -84,38 +85,41 @@
 
 (defn remembered
   "The `library` with the skeleton of each feed that it holds in memory,
-  and without those of the feeds that it no longer has."
+  and without those of the feeds that it no longer has. When that leaves
+  the skeletons as they were, the library is returned as it is, so that
+  what was built from them still holds."
   [library]
-  (let [feeds (:feeds library)]
-    (assoc library ::known
-           (into (select-keys (::known library) (keys feeds))
-                 (for [[feed-guid entry] feeds
-                       :when (:feed entry)]
-                   [feed-guid (skeleton entry)])))))
+  (let [feeds (:feeds library)
+        known (into (select-keys (::known library) (keys feeds))
+                    (for [[feed-guid entry] feeds
+                          :when (:feed entry)]
+                      [feed-guid (skeleton entry)]))]
+    (if (= known (::known library))
+      library
+      (assoc library ::known known))))
 
 (defn restore!
   "The `library` with what was saved to `data-store`, as a map of the
-  :library and the :report of what didn't read, in ClojureScript as a
-  promise. The feeds stay in their documents, and each is read once for
-  its skeleton."
+  :library and the :report, in ClojureScript as a promise. The feeds stay
+  in their documents, and each is read once for its skeleton. The report
+  has what didn't read, of the library's own document and of the feeds'."
   [library data-store]
   (async/then
    (library/restore! library data-store {:keys saved-keys :load :none})
    (fn [{restored :library :keys [report]}]
-     (let [known (fn [lib feed-guid]
+     (let [known (fn [{lib :library :keys [report]} feed-guid]
                    (async/then
                     (library/load! lib data-store [feed-guid])
-                    (fn [{read :library}]
+                    (fn [{read :library unread :report}]
                       (let [entry (get-in read [:feeds feed-guid])]
-                        (cond-> lib
-                          (:feed entry)
-                          (assoc-in [::known feed-guid] (skeleton entry)))))))]
-       (async/then (reduce (fn [lib feed-guid]
-                             (async/then lib #(known % feed-guid)))
-                           (assoc restored ::known {})
-                           (library/unloaded restored))
-                   (fn [library]
-                     {:library library :report report}))))))
+                        {:library (cond-> lib
+                                    (:feed entry)
+                                    (assoc-in [::known feed-guid] (skeleton entry)))
+                         :report  (into report unread)}))))]
+       (reduce (fn [restoring feed-guid]
+                 (async/then restoring #(known % feed-guid)))
+               {:library (assoc restored ::known {}) :report (vec report)}
+               (library/unloaded restored))))))
 
 (defn step!
   "Sync `library` through `backend`, fetch the feeds that are due, and
@@ -152,14 +156,52 @@
   that after a restart the apps get only what changed."
   "gpodder-book.edn")
 
-;; The gpodder server calls :sync and gets a state back, not a promise of
-;; one, and it reads its book as it's made, so the handler is the JVM's
+(defn read-book!
+  "Read the book of the gpodder API from `data-store`. It returns a map of
+  the :book, which is nil when none was saved, or a map of the :error when
+  the book doesn't read, in ClojureScript as a promise.
+
+  The error is :library/unreadable-document with the :name of the book and
+  a :reason. A handler without its book starts a new one, so the apps get
+  every change once more."
+  [data-store]
+  (async/then
+   (async/attempt #((:fetch data-store) book-name {}))
+   (fn [{:keys [value error]}]
+     (try
+       (when error
+         (throw error))
+       {:book (some-> value :body edn/read-string)}
+       (catch #?(:clj Exception :cljs :default) e
+         (diagnostics/failed {:id     :library/unreadable-document
+                              :name   book-name
+                              :reason (async/explain e)}))))))
+
+(defn save-book!
+  "Write the `book` of the gpodder API to `data-store`. It returns nil, or
+  a map of the :error when the store fails, in ClojureScript as a promise.
+  The error is :library/save-failed with the :name of the book and a
+  :reason."
+  [data-store book]
+  (let [text (binding [*print-length* nil
+                       *print-level*  nil]
+               (pr-str book))]
+    (async/then
+     (async/attempt #((:put data-store) book-name text {}))
+     (fn [{:keys [error]}]
+       (when error
+         (diagnostics/failed {:id     :library/save-failed
+                              :name   book-name
+                              :reason (async/explain error)}))))))
+
+;; The gpodder server calls its :sync and expects a state back, not a
+;; promise of one, so the handler is for the JVM alone
 #?(:clj
    (defn- identities
      "The ways to name the shows and episodes of the feeds of the library
      that `library-fn` returns, by their skeletons, as a function of no
      arguments for the gpodder API. The feeds are indexed again only when
-     they changed."
+     a step changed their skeletons."
      [library-fn]
      (let [indexed (atom nil)
            index   (fn [known]
@@ -175,61 +217,37 @@
 
 #?(:clj
    (defn gpodder-handler
-     "A Ring handler of the gpodder API for AntennaPod, Kasts and gPodder
-     over the sync folder `sync-store`. It names episodes by the feeds of
-     the server's library, which `library-fn` returns, a function of no
-     arguments. It lets in the apps that `authorized-pred` says yes to, a
-     function of a user name and a password. The `opts` are:
+     "A Ring handler of the gpodder API over the sync folder `sync-store`,
+     for the apps that `authorized-pred` lets in, with the library that
+     `library-fn` returns and the `opts` below.
 
-     - :data-store, the store where the handler keeps its book between
-       runs, under book-name. Without one, the apps get every change
-       again after a restart
+     AntennaPod, Kasts and gPodder sync with this API. The handler names
+     their episodes by the feeds of the server's library, so `library-fn`
+     is a function of no arguments that returns the library as it is now.
+     The function `authorized-pred` takes a user name and a password.
+
+     - :book, the book that read-book! returned, so that after a restart
+       the apps get only what changed
+     - :on-book-fn, a function of the book, called after a call changed
+       it, e.g. to save it with save-book!
      - :id and :name, those of the handler's own device among the
        listener's, by default \"podcast-server-gpodder\" and \"Podcast
-       server, for gpodder apps\"
-     - :on-problem-fn, a function of a diagnostic, called when the book
-       doesn't read, which starts it anew, or can't be saved
-
-     The diagnostics are :library/unreadable-document and
-     :library/save-failed, each with the :name of the book and a :reason."
+       server, for gpodder apps\""
      ([sync-store library-fn authorized-pred]
       (gpodder-handler sync-store library-fn authorized-pred {}))
      ([sync-store library-fn authorized-pred
-       {:keys [data-store id name on-problem-fn]
-        :or   {id            "podcast-server-gpodder"
-               name          "Podcast server, for gpodder apps"
-               on-problem-fn (constantly nil)}
+       {:keys [book on-book-fn id name]
+        :or   {id   "podcast-server-gpodder"
+               name "Podcast server, for gpodder apps"}
         :as   opts}]
       {:pre [(map? opts)]}
-      (let [problem (fn [id e]
-                      (on-problem-fn (diagnostics/describe
-                                      {:id     id
-                                       :name   book-name
-                                       :reason (async/explain e)})))
-            book    (when data-store
-                      (try
-                        (some-> ((:fetch data-store) book-name {})
-                                :body
-                                edn/read-string)
-                        (catch Exception e
-                          (problem :library/unreadable-document e)
-                          nil)))
-            save!   (fn [book]
-                      (try
-                        ((:put data-store) book-name
-                                           (binding [*print-length* nil
-                                                     *print-level*  nil]
-                                             (pr-str book))
-                                           {})
-                        (catch Exception e
-                          (problem :library/save-failed e))))]
-        (gpodder-server/handler
-         (cond-> {:state           (atom (crdt/identify (profile/make id)
-                                                        {:name name}
-                                                        (time/now)))
-                  :authorized-pred authorized-pred
-                  :identities-fn   (identities library-fn)
-                  :sync            (gpodder-server/stepper
-                                    [(library/backend sync-store)])
-                  :book            book}
-           data-store (assoc :on-book-fn save!)))))))
+      (gpodder-server/handler
+       (cond-> {:state           (atom (crdt/identify (profile/make id)
+                                                      {:name name}
+                                                      (time/now)))
+                :authorized-pred authorized-pred
+                :identities-fn   (identities library-fn)
+                :sync            (gpodder-server/stepper
+                                  [(library/backend sync-store)])
+                :book            book}
+         on-book-fn (assoc :on-book-fn on-book-fn))))))
