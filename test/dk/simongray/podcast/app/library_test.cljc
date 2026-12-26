@@ -1589,7 +1589,43 @@
       (let [patient (assoc-in changed [:config :sync-cadence] {:after-change 60 :playing 600})]
         (is (= (at 60) (library/next-sync patient opts)))
         (is (= (at 600) (library/next-sync patient playing)))
-        (is (= (at 120) (library/next-sync patient (assoc playing :sync-cadence {:playing 120}))))))))
+        (is (= (at 120) (library/next-sync patient (assoc playing :sync-cadence {:playing 120}))))))
+    (testing "and when to pull again, seconds after the last sync or pull"
+      (is (= (at 15) (library/next-pull synced opts)))
+      (is (= (at 16) (library/next-pull synced (assoc opts :pulled (at 1)))))
+      (is (nil? (library/next-pull (assoc-in synced [:sync :failures] 1) opts)) "but not after one that failed")
+      (is (= (at 60) (library/next-pull (assoc-in synced [:config :sync-cadence] {:pull 60}) opts))))))
+
+(deftest pulling-between-the-syncs
+  (let [documents  (atom {})
+        puts       (atom 0)
+        counting   (fn [put] (fn [& args] (swap! puts inc) (apply put args)))
+        backend    (library/backend (update (store/memory documents) :put counting) {:app "test"})
+        broken     (assoc backend :pull (fn [_ _ _] (throw (ex-info "down" {}))))
+        subscribed (-> (library/make "laptop" {:name "Laptop" :at now})
+                       (library/subscribe other-url {:status 200 :url other-url :feed other}))
+        starred    #(update % :profile profile.marks/star [guid "https://example.com/ep0003"] (at 35))]
+    (run
+     (fn []
+       (async/then
+        (library/sync! library [backend] {:at (at 10)})
+        (fn [{phone :library}]
+          (-> (library/pull! phone [backend] {:at (at 20)})
+              (async/then (fn [{idle :library}]
+                            (is (= phone idle) "a pull that brings nothing changes nothing")
+                            (library/sync! subscribed [backend] {:at (at 30)})))
+              (async/then (fn [_]
+                            (library/pull! phone [backend] {:at (at 40)})))
+              (async/then (fn [{pulled :library}]
+                            (is (= 2 (count (library/subscriptions pulled))) "what the laptop wrote is merged")
+                            (is (= 2 @puts) "and nothing is written")
+                            (is (= (at (+ 10 900)) (library/next-sync pulled {:at (at 41)})) "so the next sync is as far off as before")
+                            (library/pull! (starred phone) [backend] {:at (at 40)})))
+              (async/then (fn [{both :library}]
+                            (is (library/unsynced? both) "a change of this device still waits for its sync")
+                            (library/pull! phone [broken] {:at (at 50)})))
+              (async/then (fn [{failed :library}]
+                            (is (= [1 (at 50)] ((juxt :failures :at) (:sync failed))) "a pull that fails counts as a sync that failed"))))))))))
 
 (deftest a-show-left-on-another-device
   (let [backend (library/backend (store/memory (atom {})) {:app "test"})

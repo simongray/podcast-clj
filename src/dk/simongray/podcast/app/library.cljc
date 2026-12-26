@@ -1951,6 +1951,64 @@
                             (cond-> cadence
                               playing? (assoc :after-change (:playing cadence)))))))
 
+(defn pull!
+  "Pull what the listener's other devices wrote into `library` through
+  `backends` and write nothing, with the `opts` of sync!, e.g. every few
+  seconds while the app is in front.
+
+  It returns what sync! does. The :sync keeps its :at, and the profile
+  counts as changed since the last sync only if it did before the pull,
+  so next-sync answers as it did before. A pull that brings nothing
+  returns a library equal to `library`, which needs no save. One that
+  fails counts as a sync that failed, with its :at and :failures."
+  ([library backends]
+   (pull! library backends {}))
+  ([library backends opts]
+   {:pre [(map? opts)]}
+   (let [before    (:profile library)
+         opts      (assoc opts :compact (impl/compacting library opts))
+         sync-opts (clojure.core/merge
+                    profile/sync-options
+                    opts
+                    {:at (impl/time-of library opts)}
+                    (select-keys (:sync library) [:cursors :failures]))]
+     (async/then (like-minded/pull! before backends sync-opts)
+                 (fn [step]
+                   (let [profile (like-minded/finish
+                                  before step
+                                  (clojure.core/merge profile/sync-options
+                                                      opts))
+                         failed? (pos? (:failures step))
+                         synced? (not (unsynced? library))]
+                     {:library (assoc library
+                                      :profile profile
+                                      :sync    (cond-> (assoc (:sync library)
+                                                              :cursors (:cursors step))
+                                                 failed? (clojure.core/merge
+                                                          (select-keys step [:at :failures]))
+                                                 synced? (assoc :clock (:clock profile))))
+                      :report  (:report step)}))))))
+
+(defn next-pull
+  "When `library` should pull again, with `opts`: the :pull of the cadence
+  after its last sync, or after its last pull.
+
+  The library doesn't keep when it last pulled, since a pull that brings
+  nothing changes nothing in it, so give that instant as :pulled in the
+  `opts`. The result is nil after a sync or a pull that failed, when
+  next-sync says when to try again. The waits are those of
+  default-sync-cadence, under the :sync-cadence of the config or of the
+  `opts`."
+  ([library]
+   (next-pull library {}))
+  ([library {:keys [pulled] :as opts}]
+   {:pre [(map? opts)]}
+   (let [{:keys [at failures]} (:sync library)]
+     (like-minded/next-pull {:at (time/latest at pulled) :failures failures}
+                            (impl/time-of library opts)
+                            (clojure.core/merge default-sync-cadence
+                                                (:sync-cadence (impl/options library opts)))))))
+
 (defn document
   "This device's sync document in `library`, with the :app and :at of
   `opts`, as a map of the file's :name and :body.

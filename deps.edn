@@ -34,7 +34,10 @@
          dk.simongray/websub-clj     {:mvn/version "0.7.1"
                                       :exclusions  [dk.simongray/html-pieces]}
          dk.simongray/mind-meld      {:mvn/version "0.6.0"}
-         dk.simongray/like-minded    {:mvn/version "0.9.2"}
+         ;; a commit of like-minded's master, which has pull!, until its
+         ;; next release, which this library needs before its own too
+         dk.simongray/like-minded    {:git/url "https://github.com/simongray/like-minded"
+                                      :git/sha "f79c3a5c7be1e575439424c08d2f11e83fba561c"}
          dk.simongray/whatwg-mime    {:mvn/version "0.2.2"}
          dk.simongray/langtag-clj    {:mvn/version "0.2.1"}
          dk.simongray/webcrypto-clj  {:mvn/version "0.1.3"}

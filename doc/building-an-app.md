@@ -1780,6 +1780,20 @@ one plays, and a change waits minutes instead. For waits of your own, set
 `:sync-cadence` in the config, over `library/default-sync-cadence`. A
 button in the settings screen can test a store with `store/check!`.
 
+While the app is in front, pull between the syncs, so that what the
+listener does on another device shows within seconds:
+
+```clojure
+(swap! lib library/merge (:library (library/pull! @lib backends)))
+(library/next-pull @lib {:pulled (time/now)})  ; when to pull again
+```
+
+A pull reads the documents that changed and writes nothing, so two open
+devices don't answer each other's writes with their own. When nothing is
+new, it's one listing of the store, and the library it returns equals
+yours, so there's nothing to save. The library doesn't keep when it last
+pulled, so pass that as `:pulled`.
+
 A sync also moves each played episode that nothing changed for a year to
 the archive of its show, so that the documents stop growing with every
 episode played. It still counts as played, but its position and the time
